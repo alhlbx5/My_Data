@@ -1,0 +1,14 @@
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.venv
+*.csv
+playback_data.json
+master_forklift_data.json
+playback_data_chunks/
+playback_metadata.json
+*.log
+*_pid.txt

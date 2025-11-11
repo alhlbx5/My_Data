@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My_Data</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
+    <style>
+        .vehicle-checkbox {
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .vehicle-checkbox:hover {
+            background-color: #f3f4f6;
+            transform: translateX(2px);
+        }
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 9999;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            overflow: auto;
+            background-color: rgba(0,0,0,0.6);
+            animation: fadeIn 0.3s;
+        }
+        .modal.show {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-content {
+            animation: slideDown 0.3s;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes slideDown {
+            from { transform: translateY(-50px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <!-- Vehicle Selection Modal -->
+    <div id="vehicleModal" class="modal">
+        <div class="modal-content bg-white rounded-lg shadow-2xl p-6 max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-bold text-gray-800">
+                    <i class="fas fa-list-check text-blue-600"></i> Select Vehicles
+                </h2>
+                <button id="closeModal" class="text-gray-500 hover:text-gray-700 text-2xl">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <!-- Date Selection in Modal -->
+            <div class="mb-6">
+                <label class="block text-sm font-medium text-gray-700 mb-2">
+                    <i class="fas fa-calendar"></i> Select Date
+                </label>
+                <select id="modalDateSelect" class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                    <option value="">-- Select Date --</option>
+                </select>
+            </div>
+            
+            <!-- Quick Actions -->
+            <div class="flex gap-2 mb-4">
+                <button id="modalSelectAllBtn" class="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition">
+                    <i class="fas fa-check-double"></i> Select All
+                </button>
+                <button id="modalDeselectAllBtn" class="flex-1 bg-gray-500 hover:bg-gray-600 text-white font-bold py-2 px-4 rounded-lg transition">
+                    <i class="fas fa-times"></i> Deselect All
+                </button>
+            </div>
+            
+            <!-- Vehicle List -->
+            <div id="modalVehicleList" class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-6" style="max-height: 400px; overflow-y: auto;">
+                <p class="text-gray-500 italic text-center col-span-2">Select a date to see available vehicles</p>
+            </div>
+            
+            <!-- Footer -->
+            <div class="flex justify-between items-center pt-4 border-t">
+                <p class="text-sm font-semibold text-gray-700">
+                    Selected: <span id="modalSelectedCount" class="text-blue-600 text-lg">0</span> vehicles
+                </p>
+                <button id="modalLoadBtn" class="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed" disabled>
+                    <i class="fas fa-download"></i> Load & Start
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="container mx-auto p-4">
+        <div class="flex justify-between items-center mb-4">
+            <h1 class="text-3xl font-bold text-gray-800">
+                <i class="fas fa-truck-moving text-blue-600"></i> My_Data
+            </h1>
+            <button id="openModalBtn" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition">
+                <i class="fas fa-edit"></i> Change Vehicles
+            </button>
+        </div>
+
+        <!-- Controls -->
+        <div class="bg-white rounded-lg shadow-md p-4 mb-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                <!-- Current Date Display -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">
+                        <i class="fas fa-calendar"></i> Current Date
+                    </label>
+                    <div id="currentDateContainer" class="px-4 py-2 bg-gray-100 rounded-md text-gray-600 font-medium">
+                        No date selected
+                    </div>
+                </div>
+
+                <!-- Speed Control -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">
+                        <i class="fas fa-tachometer-alt"></i> Playback Speed
+                    </label>
+                    <select id="speedSelect" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option value="0.1">0.1x (Very Slow)</option>
+                        <option value="0.5" selected>0.5x (Slow)</option>
+                        <option value="1">1x (Normal)</option>
+                        <option value="2">2x (Fast)</option>
+                        <option value="5">5x (Very Fast)</option>
+                        <option value="10">10x (Ultra Fast)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Playback Controls -->
+            <div class="flex items-center gap-2 flex-wrap">
+                <button id="playBtn" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-md transition" disabled>
+                    <i class="fas fa-play"></i> Play
+                </button>
+                <button id="pauseBtn" class="bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-2 px-4 rounded-md transition" disabled style="display:none;">
+                    <i class="fas fa-pause"></i> Pause
+                </button>
+                <button id="resetBtn" class="bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-md transition" disabled>
+                    <i class="fas fa-redo"></i> Reset
+                </button>
+                <button id="prevBtn" class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-4 rounded-md transition" disabled>
+                    <i class="fas fa-step-backward"></i> Back
+                </button>
+                <button id="nextBtn" class="bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-4 rounded-md transition" disabled>
+                    <i class="fas fa-step-forward"></i> Next
+                </button>
+                <input type="range" id="timeSlider" class="flex-1 h-2 min-w-[200px]" min="0" max="100" value="0" disabled>
+                <span id="timeDisplay" class="text-sm font-medium text-gray-700 min-w-[80px]">00:00:00</span>
+                <span id="loadingStatus" class="text-sm font-medium text-blue-600 ml-4"></span>
+            </div>
+
+            <!-- Map Layer Toggle -->
+            <div class="mt-4 flex gap-2">
+                <button id="streetViewBtn" class="bg-gray-600 hover:bg-gray-700 text-white font-bold py-1 px-3 rounded-md transition text-sm">
+                    <i class="fas fa-road"></i> Street View
+                </button>
+                <button id="satelliteViewBtn" class="bg-gray-800 hover:bg-gray-900 text-white font-bold py-1 px-3 rounded-md transition text-sm">
+                    <i class="fas fa-satellite"></i> Satellite View
+                </button>
+            </div>
+        </div>
+
+        <!-- Main Content Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-4 gap-4">
+            <!-- Map -->
+            <div class="lg:col-span-3">
+                <div id="map" class="rounded-lg shadow-md" style="height: 600px;"></div>
+            </div>
+
+            <!-- Right Sidebar -->
+            <div class="space-y-4">
+                <!-- Current Time -->
+                <div class="bg-white rounded-lg shadow-md p-4">
+                    <h2 class="text-xl font-bold mb-3 text-gray-800">
+                        <i class="fas fa-clock"></i> Current Time
+                    </h2>
+                    <div id="currentTime" class="p-4 bg-gradient-to-r from-blue-500 to-blue-600 rounded-lg text-white">
+                        <p class="text-xs font-semibold mb-1 opacity-90">
+                            <i class="fas fa-calendar-day"></i> <span id="currentDateDisplay">--/--/----</span>
+                        </p>
+                        <p class="text-3xl font-bold">
+                            <i class="fas fa-clock"></i> <span id="currentTimeDisplay">--:--:--</span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Vehicle Info Panel -->
+                <div class="bg-white rounded-lg shadow-md p-4">
+                    <h2 class="text-xl font-bold mb-4 text-gray-800">
+                        <i class="fas fa-info-circle"></i> Live Vehicle Data
+                    </h2>
+                    <div id="infoPanel" class="space-y-3 text-sm" style="max-height: 450px; overflow-y: auto;">
+                        <p class="text-gray-500 italic text-center">Select vehicles to see live data</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let map;
+        let streetLayer;
+        let satelliteLayer;
+        let vehicleMetadata = {};
+        let vehicles = {}; // Store data for each vehicle: {ffid: {data, marker, polyline, idx, color, friendlyName, totalDistance}}
+        let isPlaying = false;
+        let animationId = null;
+        let lastFrameTime = 0;
+        let selectedDate = null;
+        let maxDataLength = 0;
+
+        // Colors for different vehicles
+        const colors = [
+            '#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6',
+            '#ec4899', '#14b8a6', '#f97316', '#6366f1', '#84cc16',
+            '#f43f5e', '#0ea5e9', '#22c55e', '#eab308', '#a855f7',
+            '#ec4899'
+        ];
+
+        // Vehicle friendly name mapping
+        const vehicleFriendlyNames = {
+            // Forklifts
+            '06394b06': 'Forklift 1',
+            '13e4e55d': 'Forklift 2',
+            '2993457c': 'Forklift 3',
+            '39559d5a': 'Forklift 4',
+            '5a446af4': 'Forklift 5',
+            '63ec02d6': 'Forklift 6',
+            '713ffecd': 'Forklift 7',
+            '8ec4934b': 'Forklift 8',
+            '8ff9320e': 'Forklift 9',
+            '98c3804e': 'Forklift 10',
+            'a3315a74': 'Forklift 11',
+            'd3446ef6': 'Forklift 12',
+            'd6d5bfa3': 'Forklift 13',
+            'd88bfaa3': 'Forklift 14',
+            'f092e16f': 'Forklift 15',
+            'ffd43497': 'Forklift 16',
+            // Tug Trucks
+            '46f2a9fe': 'Truck 1',
+            '541435ba': 'Truck 2',
+            'c0e45e36': 'Truck 3',
+            'f28ba89e': 'Truck 4'
+        };
+
+        // Calculate distance between two lat/lng points (Haversine formula) in meters
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371e3; // Earth's radius in meters
+            const φ1 = lat1 * Math.PI/180;
+            const φ2 = lat2 * Math.PI/180;
+            const Δφ = (lat2-lat1) * Math.PI/180;
+            const Δλ = (lon2-lon1) * Math.PI/180;
+
+            const a = Math.sin(Δφ/2) * Math.sin(Δφ/2) +
+                      Math.cos(φ1) * Math.cos(φ2) *
+                      Math.sin(Δλ/2) * Math.sin(Δλ/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+
+            return R * c; // Distance in meters
+        }
+
+        // Calculate total distance traveled (filter GPS errors - ignore jumps > 500m)
+        function calculateTotalDistance(data, currentIdx) {
+            const MAX_JUMP = 500; // Max 500m between points (filter GPS errors)
+            let totalDistance = 0;
+            for (let i = 1; i <= currentIdx && i < data.length; i++) {
+                const prev = data[i-1];
+                const curr = data[i];
+                const distance = calculateDistance(
+                    prev.Latitude, prev.Longitude,
+                    curr.Latitude, curr.Longitude
+                );
+                // Only add distance if it's reasonable (not a GPS error)
+                if (distance <= MAX_JUMP) {
+                    totalDistance += distance;
+                }
+            }
+            return totalDistance;
+        }
+
+        // Initialize map with satellite view
+        function initMap() {
+            map = L.map('map').setView([51.505, -0.09], 13);
+            
+            // Street layer
+            streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors',
+                maxZoom: 19
+            });
+            
+            // Satellite layer (using ESRI World Imagery)
+            satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                attribution: 'Tiles &copy; Esri',
+                maxZoom: 19
+            });
+            
+            // Start with satellite view
+            satelliteLayer.addTo(map);
+        }
+
+        // Load metadata
+        async function loadMetadata() {
+            try {
+                document.getElementById('loadingStatus').textContent = 'Loading vehicle list...';
+                const response = await fetch('playback_metadata.json');
+                vehicleMetadata = await response.json();
+                populateDateDropdown();
+                document.getElementById('loadingStatus').textContent = '';
+                
+                // Show modal on first load
+                showModal();
+            } catch (error) {
+                console.error('Error loading metadata:', error);
+                alert('Failed to load vehicle metadata. Make sure playback_metadata.json exists.');
+            }
+        }
+
+        // Get all unique dates across all vehicles
+        function getAllDates() {
+            const datesSet = new Set();
+            for (const [ffid, info] of Object.entries(vehicleMetadata)) {
+                info.dates.forEach(date => datesSet.add(date));
+            }
+            return Array.from(datesSet).sort();
+        }
+
+        // Populate date dropdown
+        function populateDateDropdown() {
+            const dateSelect = document.getElementById('modalDateSelect');
+            dateSelect.innerHTML = '<option value="">-- Select Date --</option>';
+            
+            const dates = getAllDates();
+            dates.forEach(date => {
+                const option = document.createElement('option');
+                option.value = date;
+                option.textContent = date;
+                dateSelect.appendChild(option);
+            });
+        }
+
+        // Get vehicles available for a specific date
+        function getVehiclesForDate(date) {
+            const availableVehicles = [];
+            for (const [ffid, info] of Object.entries(vehicleMetadata)) {
+                if (info.dates.includes(date)) {
+                    availableVehicles.push({
+                        ffid: ffid,
+                        type: info.type,
+                        friendlyName: vehicleFriendlyNames[ffid] || ffid
+                    });
+                }
+            }
+            // Sort: Forklifts first, then Trucks, by number
+            return availableVehicles.sort((a, b) => {
+                if (a.type !== b.type) {
+                    return a.type === 'Forklift' ? -1 : 1;
+                }
+                return a.friendlyName.localeCompare(b.friendlyName, undefined, { numeric: true });
+            });
+        }
+
+        // Handle date selection in modal
+        document.getElementById('modalDateSelect').addEventListener('change', function() {
+            const date = this.value;
+            const vehicleList = document.getElementById('modalVehicleList');
+            
+            if (!date) {
+                vehicleList.innerHTML = '<p class="text-gray-500 italic text-center col-span-2">Select a date to see available vehicles</p>';
+                document.getElementById('modalLoadBtn').disabled = true;
+                return;
+            }
+            
+            // Populate vehicle list
+            const availableVehicles = getVehiclesForDate(date);
+            vehicleList.innerHTML = '';
+            
+            availableVehicles.forEach(vehicle => {
+                const div = document.createElement('div');
+                div.className = 'vehicle-checkbox p-3 border-2 rounded-lg flex items-center gap-3 bg-white hover:shadow-md';
+                div.innerHTML = `
+                    <input type="checkbox" id="vehicle_${vehicle.ffid}" value="${vehicle.ffid}" class="w-5 h-5">
+                    <label for="vehicle_${vehicle.ffid}" class="text-sm cursor-pointer flex-1">
+                        <div class="flex items-center gap-2">
+                            <i class="fas fa-${vehicle.type === 'Forklift' ? 'forklift' : 'truck'} text-lg ${vehicle.type === 'Forklift' ? 'text-orange-500' : 'text-blue-500'}"></i>
+                            <div>
+                                <div class="font-bold text-gray-800">${vehicle.friendlyName}</div>
+                                <div class="text-xs text-gray-500">${vehicle.ffid}</div>
+                            </div>
+                        </div>
+                    </label>
+                `;
+                vehicleList.appendChild(div);
+                
+                // Add change listener
+                div.querySelector('input').addEventListener('change', updateModalSelectedCount);
+            });
+            
+            updateModalSelectedCount();
+        });
+
+        // Update selected count in modal
+        function updateModalSelectedCount() {
+            const checkboxes = document.querySelectorAll('#modalVehicleList input[type="checkbox"]');
+            const checkedCount = Array.from(checkboxes).filter(cb => cb.checked).length;
+            document.getElementById('modalSelectedCount').textContent = checkedCount;
+            document.getElementById('modalLoadBtn').disabled = checkedCount === 0;
+        }
+
+        // Select all vehicles in modal
+        document.getElementById('modalSelectAllBtn').addEventListener('click', function() {
+            const checkboxes = document.querySelectorAll('#modalVehicleList input[type="checkbox"]');
+            checkboxes.forEach(cb => cb.checked = true);
+            updateModalSelectedCount();
+        });
+
+        // Deselect all vehicles in modal
+        document.getElementById('modalDeselectAllBtn').addEventListener('click', function() {
+            const checkboxes = document.querySelectorAll('#modalVehicleList input[type="checkbox"]');
+            checkboxes.forEach(cb => cb.checked = false);
+            updateModalSelectedCount();
+        });
+
+        // Modal controls
+        function showModal() {
+            document.getElementById('vehicleModal').classList.add('show');
+        }
+
+        function hideModal() {
+            document.getElementById('vehicleModal').classList.remove('show');
+        }
+
+        document.getElementById('openModalBtn').addEventListener('click', showModal);
+        document.getElementById('closeModal').addEventListener('click', hideModal);
+        
+        // Close modal when clicking outside
+        document.getElementById('vehicleModal').addEventListener('click', function(e) {
+            if (e.target === this) {
+                hideModal();
+            }
+        });
+
+        // Load data for all selected vehicles
+        async function loadSelectedVehicles() {
+            const checkboxes = document.querySelectorAll('#modalVehicleList input[type="checkbox"]:checked');
+            const selectedFFIDs = Array.from(checkboxes).map(cb => cb.value);
+            const date = document.getElementById('modalDateSelect').value;
+            
+            if (selectedFFIDs.length === 0) {
+                alert('Please select at least one vehicle');
+                return;
+            }
+            
+            if (!date) {
+                alert('Please select a date');
+                return;
+            }
+            
+            selectedDate = date;
+            const loadBtn = document.getElementById('modalLoadBtn');
+            const loadingStatus = document.getElementById('loadingStatus');
+            
+            try {
+                loadBtn.disabled = true;
+                hideModal();
+                
+                // Clear existing vehicles
+                clearAllVehicles();
+                
+                // Update current date display
+                document.getElementById('currentDateContainer').textContent = selectedDate;
+                
+                // Load each vehicle
+                maxDataLength = 0;
+                for (let i = 0; i < selectedFFIDs.length; i++) {
+                    const ffid = selectedFFIDs[i];
+                    const friendlyName = vehicleFriendlyNames[ffid] || ffid;
+                    loadingStatus.textContent = `Loading ${friendlyName} (${i + 1}/${selectedFFIDs.length})...`;
+                    
+                    const filename = `playback_data_chunks/${ffid}_${selectedDate}.json`;
+                    const response = await fetch(filename);
+                    
+                    if (!response.ok) {
+                        console.error(`Failed to load: ${filename}`);
+                        continue;
+                    }
+                    
+                    const data = await response.json();
+                    const color = colors[i % colors.length];
+                    
+                    vehicles[ffid] = {
+                        data: data,
+                        idx: 0,
+                        color: color,
+                        type: vehicleMetadata[ffid].type,
+                        friendlyName: friendlyName,
+                        marker: null,
+                        polyline: null,
+                        totalDistance: 0
+                    };
+                    
+                    maxDataLength = Math.max(maxDataLength, data.length);
+                }
+                
+                loadingStatus.textContent = `Loaded ${Object.keys(vehicles).length} vehicles`;
+                
+                // Setup map
+                setupMap();
+                
+                // Enable controls
+                document.getElementById('playBtn').disabled = false;
+                document.getElementById('pauseBtn').disabled = false;
+                document.getElementById('resetBtn').disabled = false;
+                document.getElementById('prevBtn').disabled = false;
+                document.getElementById('nextBtn').disabled = false;
+                document.getElementById('timeSlider').disabled = false;
+                document.getElementById('timeSlider').max = maxDataLength - 1;
+                
+                setTimeout(() => {
+                    loadingStatus.textContent = '';
+                }, 3000);
+                
+            } catch (error) {
+                console.error('Error loading data:', error);
+                loadingStatus.textContent = '';
+                alert(`Failed to load data: ${error.message}`);
+            } finally {
+                loadBtn.disabled = false;
+            }
+        }
+
+        // Clear all vehicles from map
+        function clearAllVehicles() {
+            for (const ffid in vehicles) {
+                if (vehicles[ffid].marker) map.removeLayer(vehicles[ffid].marker);
+                if (vehicles[ffid].polyline) map.removeLayer(vehicles[ffid].polyline);
+            }
+            vehicles = {};
+        }
+
+        // Setup map with all loaded vehicles
+        function setupMap() {
+            const allCoordinates = [];
+            
+            for (const [ffid, vehicle] of Object.entries(vehicles)) {
+                // Create empty polyline for this vehicle
+                vehicle.polyline = L.polyline([], {
+                    color: vehicle.color,
+                    weight: 3,
+                    opacity: 0.7
+                }).addTo(map);
+                
+                // Get all coordinates for bounds
+                const coords = vehicle.data.map(point => [point.Latitude, point.Longitude]);
+                allCoordinates.push(...coords);
+                
+                // Create marker at starting position
+                const startPoint = vehicle.data[0];
+                vehicle.marker = L.marker([startPoint.Latitude, startPoint.Longitude], {
+                    icon: L.divIcon({
+                        html: `<div style="background: ${vehicle.color}; border: 3px solid white; border-radius: 50%; width: 24px; height: 24px; box-shadow: 0 0 10px rgba(0,0,0,0.5);"></div>`,
+                        className: 'custom-div-icon',
+                        iconSize: [24, 24],
+                        iconAnchor: [12, 12]
+                    }),
+                    zIndexOffset: 1000
+                }).addTo(map);
+                
+                // Add popup with vehicle info
+                vehicle.marker.bindPopup(`<b>${vehicle.friendlyName}</b><br><small>${ffid}</small><br>${vehicle.type}`);
+            }
+            
+            // Fit map to show all vehicles
+            if (allCoordinates.length > 0) {
+                const bounds = L.latLngBounds(allCoordinates);
+                map.fitBounds(bounds, { padding: [50, 50] });
+            }
+            
+            // Initial info update
+            updateTimeDisplay();
+        }
+
+        // Play animation
+        function play() {
+            isPlaying = true;
+            document.getElementById('playBtn').style.display = 'none';
+            document.getElementById('pauseBtn').style.display = 'inline-block';
+            lastFrameTime = performance.now();
+            animationLoop(performance.now());
+        }
+
+        // Pause animation
+        function pause() {
+            isPlaying = false;
+            document.getElementById('playBtn').style.display = 'inline-block';
+            document.getElementById('pauseBtn').style.display = 'none';
+            if (animationId) {
+                cancelAnimationFrame(animationId);
+                animationId = null;
+            }
+        }
+
+        // Reset animation
+        function reset() {
+            pause();
+            for (const ffid in vehicles) {
+                vehicles[ffid].idx = 0;
+                vehicles[ffid].totalDistance = 0;
+                updateVehicleFrame(ffid, 0);
+            }
+            document.getElementById('timeSlider').value = 0;
+            updateTimeDisplay();
+        }
+
+        // Animation loop
+        function animationLoop(timestamp) {
+            if (!isPlaying) return;
+            
+            const speed = parseFloat(document.getElementById('speedSelect').value);
+            const frameDelay = 50 / speed; // milliseconds per frame
+            
+            if (timestamp - lastFrameTime >= frameDelay) {
+                let anyVehicleStillMoving = false;
+                
+                // Update all vehicles
+                for (const ffid in vehicles) {
+                    const vehicle = vehicles[ffid];
+                    if (vehicle.idx < vehicle.data.length - 1) {
+                        vehicle.idx++;
+                        updateVehicleFrame(ffid, vehicle.idx);
+                        anyVehicleStillMoving = true;
+                    }
+                }
+                
+                // Update slider based on longest vehicle path
+                const maxIdx = Math.max(...Object.values(vehicles).map(v => v.idx));
+                document.getElementById('timeSlider').value = maxIdx;
+                updateTimeDisplay();
+                
+                lastFrameTime = timestamp;
+                
+                if (!anyVehicleStillMoving) {
+                    pause();
+                    return;
+                }
+            }
+            
+            animationId = requestAnimationFrame(animationLoop);
+        }
+
+        // Update a single vehicle's frame
+        function updateVehicleFrame(ffid, idx) {
+            const vehicle = vehicles[ffid];
+            if (!vehicle || idx >= vehicle.data.length) return;
+            
+            const point = vehicle.data[idx];
+            
+            // Update marker position
+            vehicle.marker.setLatLng([point.Latitude, point.Longitude]);
+            
+            // Add current point to polyline (draw the path as vehicle moves)
+            const pathSoFar = vehicle.data.slice(0, idx + 1).map(p => [p.Latitude, p.Longitude]);
+            vehicle.polyline.setLatLngs(pathSoFar);
+            
+            // Calculate total distance
+            vehicle.totalDistance = calculateTotalDistance(vehicle.data, idx);
+        }
+
+        // Update time display and info panel
+        function updateTimeDisplay() {
+            const sliderValue = parseInt(document.getElementById('timeSlider').value);
+            
+            let earliestTime = null;
+            let earliestDate = null;
+            let infoHtml = '';
+            
+            // First pass: find the earliest timestamp across all vehicles at this position
+            for (const ffid in vehicles) {
+                const vehicle = vehicles[ffid];
+                if (sliderValue < vehicle.data.length) {
+                    const point = vehicle.data[sliderValue];
+                    const timestamp = new Date(point.TimeStamp).getTime();
+                    
+                    if (!earliestTime || timestamp < earliestTime) {
+                        earliestTime = timestamp;
+                        earliestDate = new Date(point.TimeStamp);
+                    }
+                }
+            }
+            
+            // Display the earliest time found
+            if (earliestDate) {
+                const timeStr = earliestDate.toLocaleTimeString('en-US', { 
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    second: '2-digit',
+                    hour12: true 
+                });
+                const dateStr = earliestDate.toLocaleDateString('en-US', { 
+                    year: 'numeric', 
+                    month: 'short', 
+                    day: 'numeric' 
+                });
+                document.getElementById('timeDisplay').textContent = timeStr;
+                document.getElementById('currentTimeDisplay').textContent = timeStr;
+                document.getElementById('currentDateDisplay').textContent = dateStr;
+            }
+            
+            // Second pass: build info panel for all vehicles
+            for (const ffid in vehicles) {
+                const vehicle = vehicles[ffid];
+                if (sliderValue < vehicle.data.length) {
+                    const point = vehicle.data[sliderValue];
+                    
+                    // Build info panel HTML for this vehicle
+                    infoHtml += `
+                        <div class="border-2 rounded-lg p-3 bg-gradient-to-r from-white to-gray-50" style="border-left: 5px solid ${vehicle.color};">
+                            <div class="flex items-center justify-between mb-2">
+                                <div class="flex items-center gap-2">
+                                    <i class="fas fa-${vehicle.type === 'Forklift' ? 'forklift' : 'truck'} text-lg" style="color: ${vehicle.color};"></i>
+                                    <p class="font-bold text-gray-800">${vehicle.friendlyName}</p>
+                                </div>
+                                <span class="text-xs px-2 py-1 rounded font-semibold" style="background: ${vehicle.color}; color: white;">
+                                    ${vehicle.type === 'Forklift' ? 'FL' : 'TK'}
+                                </span>
+                            </div>
+                            <div class="text-xs text-gray-500 mb-2">${ffid}</div>
+                            <div class="space-y-1 text-xs">
+                                <div class="flex justify-between">
+                                    <span class="text-gray-600"><i class="fas fa-route"></i> Distance:</span>
+                                    <span class="font-bold text-blue-600">${vehicle.totalDistance.toFixed(0)} m (${(vehicle.totalDistance / 1000).toFixed(2)} km)</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-gray-600"><i class="fas fa-tachometer-alt"></i> Speed:</span>
+                                    <span class="font-semibold">${point.Speed.toFixed(1)} km/h</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-gray-600"><i class="fas fa-weight-hanging"></i> Loaded:</span>
+                                    <span class="font-semibold">${point.Beladen === '1' || point.Beladen === 'True' ? '✅ Yes' : '❌ No'}</span>
+                                </div>
+                    `;
+                    
+                    // Add height for forklifts
+                    if (vehicle.type === 'Forklift' && point.Height !== undefined) {
+                        infoHtml += `
+                                <div class="flex justify-between">
+                                    <span class="text-gray-600"><i class="fas fa-arrows-alt-v"></i> Height:</span>
+                                    <span class="font-semibold">${point.Height.toFixed(2)} m</span>
+                                </div>
+                        `;
+                    }
+                    
+                    infoHtml += `
+                                <div class="flex justify-between">
+                                    <span class="text-gray-600"><i class="fas fa-map-marker-alt"></i> Position:</span>
+                                    <span class="font-mono text-xs">${point.Latitude.toFixed(4)}, ${point.Longitude.toFixed(4)}</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-gray-600"><i class="fas fa-list-ol"></i> Progress:</span>
+                                    <span class="font-semibold">${((vehicle.idx + 1) / vehicle.data.length * 100).toFixed(1)}%</span>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }
+            }
+            
+            // Update info panel
+            if (infoHtml) {
+                document.getElementById('infoPanel').innerHTML = infoHtml;
+            } else {
+                document.getElementById('infoPanel').innerHTML = '<p class="text-gray-500 italic text-center">No data at this position</p>';
+            }
+        }
+
+        // Go to previous frame
+        function prevFrame() {
+            pause();
+            for (const ffid in vehicles) {
+                const vehicle = vehicles[ffid];
+                if (vehicle.idx > 0) {
+                    vehicle.idx--;
+                    updateVehicleFrame(ffid, vehicle.idx);
+                }
+            }
+            const maxIdx = Math.max(...Object.values(vehicles).map(v => v.idx));
+            document.getElementById('timeSlider').value = maxIdx;
+            updateTimeDisplay();
+        }
+
+        // Go to next frame
+        function nextFrame() {
+            pause();
+            for (const ffid in vehicles) {
+                const vehicle = vehicles[ffid];
+                if (vehicle.idx < vehicle.data.length - 1) {
+                    vehicle.idx++;
+                    updateVehicleFrame(ffid, vehicle.idx);
+                }
+            }
+            const maxIdx = Math.max(...Object.values(vehicles).map(v => v.idx));
+            document.getElementById('timeSlider').value = maxIdx;
+            updateTimeDisplay();
+        }
+
+        // Handle slider input
+        document.getElementById('timeSlider').addEventListener('input', function() {
+            const targetIdx = parseInt(this.value);
+            for (const ffid in vehicles) {
+                const vehicle = vehicles[ffid];
+                vehicle.idx = Math.min(targetIdx, vehicle.data.length - 1);
+                updateVehicleFrame(ffid, vehicle.idx);
+            }
+            updateTimeDisplay();
+        });
+
+        // Map layer toggles
+        document.getElementById('streetViewBtn').addEventListener('click', function() {
+            map.removeLayer(satelliteLayer);
+            streetLayer.addTo(map);
+        });
+
+        document.getElementById('satelliteViewBtn').addEventListener('click', function() {
+            map.removeLayer(streetLayer);
+            satelliteLayer.addTo(map);
+        });
+
+        // Event listeners
+        document.getElementById('modalLoadBtn').addEventListener('click', loadSelectedVehicles);
+        document.getElementById('playBtn').addEventListener('click', play);
+        document.getElementById('pauseBtn').addEventListener('click', pause);
+        document.getElementById('resetBtn').addEventListener('click', reset);
+        document.getElementById('prevBtn').addEventListener('click', prevFrame);
+        document.getElementById('nextBtn').addEventListener('click', nextFrame);
+
+        // Initialize
+        initMap();
+        loadMetadata();
+    </script>
+</body>
+</html>
